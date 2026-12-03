@@ -1,4 +1,5 @@
-import PaymentService from "../services/PaymentService";
+import PaymentService from "../services/PaymentService.js";
+import AppError from "../utils/AppError.js";
 
 class PaymentControll {
     async HandleGetAll(req, res, next) {
@@ -29,20 +30,58 @@ class PaymentControll {
         try {
             const paymentData = req.body;
             const newPayment = await PaymentService.createPayment(paymentData);
+            if (newPayment.error) {
+                throw new AppError(newPayment.error, newPayment.status);
+            }
             res.status(201).json(newPayment);
         } catch (error) {
             next(error);
         }
     }
 
-    async HandleUpdatePaymentStatus(req, res, next) {
+    async HandleApprovePayment(req, res, next) {
         try {
-            const { id, status } = req.body;
-            const updatedPayment = await PaymentService.updatePaymentStatus(id, status);
-            if (!updatedPayment) {
-                return res.status(404).json({ message: "Payment not found" });
+            const { id } = req.body;
+            const result = await PaymentService.approvePayment(id);
+            if (!result) {
+                throw new AppError("Payment not found", 404);
             }
-            res.status(200).json(updatedPayment);
+            if (result && result.error) {
+                throw new AppError(result.error, result.status);
+            }
+            res.status(200).json({ message: "Payment approved successfully", payment: result });
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    async HandleCancelPayment(req, res, next) {
+        try {
+            const { id } = req.body;
+            const result = await PaymentService.cancelPayment(id);
+            if (!result) {
+                throw new AppError("Payment not found", 404);
+            }
+            if (result && result.error) {
+                throw new AppError(result.error, result.status);
+            }
+            res.status(200).json({ message: "Payment cancelled successfully", payment: result });
+        } catch (error) {
+            next(error);
+        }   
+    }
+
+    async HandleDeclinePayment(req, res, next) {
+        try {
+            const { id } = req.body;
+            const result = await PaymentService.declinePayment(id);
+            if (!result) {
+                throw new AppError("Payment not found", 404);
+            }
+            if (result && result.error) {
+                throw new AppError(result.error, result.status);
+            }
+            res.status(200).json({ message: "Payment declined successfully", payment: result });
         } catch (error) {
             next(error);
         }
@@ -56,6 +95,26 @@ class PaymentControll {
                 return res.status(404).json({ message: "Payment not found" });
             }
             res.status(200).json({ status: payment.status });
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    async HandlePaymentWebhook(req, res, next) {
+        try {
+            const paymentData = req.body;
+            if (!paymentData.reference || !paymentData.status) {
+                throw new AppError("Missing required fields: reference and status", 400);
+            }
+            const result = await PaymentService.processWebhook(paymentData);
+            if(!result) {
+                throw new AppError("Payment not found", 404);
+            }
+            if (result && result.error) {
+                throw new AppError(result.error, result.status);
+            }
+            
+            res.status(200).json({ message: "Payment status updated successfully", payment: result });
         } catch (error) {
             next(error);
         }

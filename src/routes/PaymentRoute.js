@@ -1,26 +1,26 @@
-import {Router} from "express";
+﻿import {Router} from "express";
 import PaymentControll from "../controllers/PaymentControll.js";
-
+import {WebhookRoute} from "./WebhookRoute.js";
 import {createPaymentValidationMiddleware, paymentIdSchemaValidationMiddleware, paymentFilterSchemaValidationMiddleware} from "../middlewares/paymentValidation.middleware.js";
 
 const PaymentRoute = Router();
 
 PaymentRoute.post("/", createPaymentValidationMiddleware, PaymentControll.HandleCreatePayment.bind(PaymentControll));
-PaymentRoute.get("/:id", paymentIdSchemaValidationMiddleware, PaymentControll.HandleGetById.bind(PaymentControll));
 PaymentRoute.get("/", paymentFilterSchemaValidationMiddleware, PaymentControll.HandleGetAll.bind(PaymentControll));
 PaymentRoute.get("/:id/status", paymentIdSchemaValidationMiddleware, PaymentControll.HandleGetPaymentStatus.bind(PaymentControll));
-
+PaymentRoute.get("/:id", paymentIdSchemaValidationMiddleware, PaymentControll.HandleGetById.bind(PaymentControll));
+PaymentRoute.post("/:id/approve", paymentIdSchemaValidationMiddleware, PaymentControll.HandleApprovePayment.bind(PaymentControll));
+PaymentRoute.post("/:id/cancel", paymentIdSchemaValidationMiddleware, PaymentControll.HandleCancelPayment.bind(PaymentControll));
+PaymentRoute.post("/:id/decline", paymentIdSchemaValidationMiddleware, PaymentControll.HandleDeclinePayment.bind(PaymentControll));
+PaymentRoute.use("/webhook", WebhookRoute);
 export {PaymentRoute};
 
 /**
  * @swagger
  * tags:
  *   name: Payments
- *   description: Gerenciamento de pagamentos
- */
-
-/**
- * @swagger
+ *   description: Criação, consulta e atualização de pagamentos
+ *
  * components:
  *   schemas:
  *     Payment:
@@ -28,99 +28,90 @@ export {PaymentRoute};
  *       properties:
  *         id:
  *           type: integer
- *           description: Identificador interno do pagamento no banco de dados
  *           example: 1
  *         reference:
  *           type: string
- *           description: Identificador único gerado pela própria API
+ *           description: Referência externa enviada no payload e usada para localizar o pagamento
  *           example: "550e8400-e29b-41d4-a716-446655440000"
  *         external_id:
  *           type: string
  *           nullable: true
- *           description: Identificador da transação no gateway de pagamento
+ *           description: Identificador da transação no gateway
  *           example: "txn_123456"
  *         amount:
  *           type: integer
- *           description: Valor do pagamento em centavos
+ *           description: Valor em centavos
  *           example: 3990
  *         currency:
  *           type: string
- *           description: Moeda utilizada no pagamento
  *           example: BRL
  *         description:
  *           type: string
- *           description: Descrição do pagamento
  *           example: "Pagamento de um produto"
  *         method:
  *           type: string
  *           enum: [pix]
- *           description: Método de pagamento
  *           example: pix
  *         status:
  *           type: string
- *           enum: [pending, paid, failed, cancelled]
- *           description: Situação atual do pagamento
+ *           enum: [pending, approved, declined, failed, cancelled]
  *           example: pending
  *         created_at:
  *           type: string
  *           format: date-time
- *           description: Data de criação do pagamento
- *           example: "2026-12-03T15:00:00.000Z"
  *         updated_at:
  *           type: string
  *           format: date-time
- *           description: Data da última atualização do pagamento
- *           example: "2026-12-03T15:00:00.000Z"
- *
  *     CreatePayment:
  *       type: object
- *       required:
- *         - amount
- *         - currency
- *         - description
- *         - method
+ *       required: [amount, currency, description, reference, method]
  *       properties:
  *         amount:
  *           type: integer
  *           minimum: 1
- *           description: Valor do pagamento em centavos
+ *           description: Valor em centavos
  *           example: 3990
  *         currency:
  *           type: string
  *           enum: [BRL]
- *           description: Moeda do pagamento
- *           example: BRL
  *         description:
  *           type: string
  *           minLength: 3
  *           maxLength: 255
- *           description: Descrição do pagamento
- *           example: "Pagamento de um produto"
+ *         reference:
+ *           type: string
+ *           minLength: 3
+ *           maxLength: 100
+ *           description: Referência do pagamento fornecida pelo cliente
  *         method:
  *           type: string
  *           enum: [pix]
- *           description: Método de pagamento
- *           example: pix
- *
  *     Error:
  *       type: object
  *       properties:
- *         message:
+ *         error:
  *           type: string
- *           description: Descrição do erro
- *           example: "Pagamento não encontrado"
+ *           example: Payment not found
+ *     ValidationError:
+ *       type: object
+ *       properties:
+ *         errors:
+ *           type: array
+ *           items:
+ *             type: object
+ *             properties:
+ *               field:
+ *                 type: string
+ *               message:
+ *                 type: string
  */
 
 /**
  * @swagger
  * /payments:
  *   post:
- *     summary: Criar um pagamento
- *     description: >
- *       Recebe os dados de um pagamento, valida as informações,
- *       gera uma referência única, solicita a criação da transação
- *       ao gateway Juntos Se Faz e registra o pagamento no banco
- *       de dados.
+ *     summary: Criar pagamento
+ *     description: Envia o pagamento ao gateway e registra o resultado localmente. A validação atual exige `reference` no corpo.
  *     tags: [Payments]
  *     requestBody:
  *       required: true
@@ -130,100 +121,73 @@ export {PaymentRoute};
  *             $ref: '#/components/schemas/CreatePayment'
  *     responses:
  *       201:
- *         description: Pagamento criado com sucesso
+ *         description: Pagamento criado
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Payment'
  *       400:
- *         description: Dados enviados inválidos
+ *         description: Dados inválidos
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/Error'
+ *               $ref: '#/components/schemas/ValidationError'
  *       502:
- *         description: Falha na comunicação com o gateway de pagamento
+ *         description: Erro ao comunicar com o gateway
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
- *       500:
- *         description: Erro interno do servidor
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
- */
-
-/**
- * @swagger
- * /payments:
  *   get:
  *     summary: Listar pagamentos
- *     description: >
- *       Retorna os pagamentos registrados no banco de dados.
- *       Permite filtrar os resultados pelo status e utilizar
- *       paginação através dos parâmetros page e limit.
+ *     description: Retorna os pagamentos; `page` e `limit` são opcionais. A paginação só é aplicada quando ambos são informados.
  *     tags: [Payments]
  *     parameters:
  *       - in: query
  *         name: status
  *         schema:
  *           type: string
- *           enum: [pending, paid, failed, cancelled]
- *         required: false
- *         description: Filtra os pagamentos pelo status
- *         example: pending
+ *           enum: [pending, approved, declined, failed]
+ *         description: Validado pela API, mas atualmente não aplicado como filtro
  *       - in: query
  *         name: page
  *         schema:
  *           type: integer
  *           minimum: 1
- *         required: false
- *         description: Número da página
- *         example: 1
+ *           default: 1
  *       - in: query
  *         name: limit
  *         schema:
  *           type: integer
  *           minimum: 1
- *         required: false
- *         description: Quantidade máxima de pagamentos por página
- *         example: 10
+ *           maximum: 100
+ *           default: 10
  *     responses:
  *       200:
- *         description: Lista de pagamentos retornada com sucesso
+ *         description: Lista de pagamentos
  *         content:
  *           application/json:
  *             schema:
  *               type: array
  *               items:
  *                 $ref: '#/components/schemas/Payment'
- *       500:
- *         description: Erro interno do servidor
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
+ *       400:
+ *         description: Filtros inválidos
  */
 
 /**
  * @swagger
  * /payments/{id}:
  *   get:
- *     summary: Buscar pagamento por ID
- *     description: >
- *       Localiza um pagamento através do seu identificador interno
- *       no banco de dados.
+ *     summary: Buscar pagamento por ID interno
  *     tags: [Payments]
  *     parameters:
  *       - in: path
  *         name: id
  *         required: true
  *         schema:
- *           type: integer
- *         description: ID interno do pagamento
- *         example: 1
+ *           type: string
+ *         example: "1"
  *     responses:
  *       200:
  *         description: Pagamento encontrado
@@ -233,73 +197,95 @@ export {PaymentRoute};
  *               $ref: '#/components/schemas/Payment'
  *       400:
  *         description: ID inválido
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
  *       404:
  *         description: Pagamento não encontrado
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
- *       500:
- *         description: Erro interno do servidor
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
- */
-
-/**
- * @swagger
  * /payments/{id}/status:
  *   get:
- *     summary: Consultar status de um pagamento
- *     description: >
- *       Retorna exclusivamente o status atual de um pagamento,
- *       identificado pelo seu ID interno. Não realiza alterações
- *       no registro.
+ *     summary: Consultar status de pagamento
  *     tags: [Payments]
  *     parameters:
  *       - in: path
  *         name: id
  *         required: true
  *         schema:
- *           type: integer
- *         description: ID interno do pagamento
- *         example: 1
+ *           type: string
  *     responses:
  *       200:
- *         description: Status do pagamento retornado com sucesso
+ *         description: Status atual
  *         content:
  *           application/json:
  *             schema:
  *               type: object
  *               properties:
- *                 id:
- *                   type: integer
- *                   example: 1
  *                 status:
  *                   type: string
- *                   enum: [pending, paid, failed, cancelled]
- *                   example: pending
- *       400:
- *         description: ID inválido
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
+ *                   enum: [pending, approved, declined, failed, cancelled]
  *       404:
  *         description: Pagamento não encontrado
+ * /payments/{id}/approve:
+ *   post:
+ *     summary: Aprovar pagamento no gateway
+ *     tags: [Payments]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Pagamento aprovado
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/Error'
- *       500:
- *         description: Erro interno do servidor
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
+ *               type: object
+ *               properties:
+ *                 message:
+ *                   type: string
+ *                 payment:
+ *                   $ref: '#/components/schemas/Payment'
+ *       404:
+ *         description: Pagamento não encontrado
+ *       409:
+ *         description: Transição de status não permitida
+ *       502:
+ *         description: Erro no gateway
+ * /payments/{id}/cancel:
+ *   post:
+ *     summary: Cancelar pagamento no gateway
+ *     tags: [Payments]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Pagamento cancelado
+ *       404:
+ *         description: Pagamento não encontrado
+ *       409:
+ *         description: Transição de status não permitida
+ *       502:
+ *         description: Erro no gateway
+ * /payments/{id}/decline:
+ *   post:
+ *     summary: Recusar pagamento no gateway
+ *     tags: [Payments]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Pagamento recusado
+ *       404:
+ *         description: Pagamento não encontrado
+ *       409:
+ *         description: Transição de status não permitida
+ *       502:
+ *         description: Erro no gateway
  */

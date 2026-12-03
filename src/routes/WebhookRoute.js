@@ -1,9 +1,9 @@
 import {Router} from "express";
 import PaymentControll from "../controllers/PaymentControll.js";
+import {createPaymentValidationMiddleware} from "../middlewares/paymentValidation.middleware.js";
 
-import {createPaymentValidationMiddleware, paymentIdSchemaValidationMiddleware, paymentFilterSchemaValidationMiddleware} from "../middlewares/paymentValidation.middleware.js";
+const WebhookRoute = Router({mergeParams: true});
 
-const WebhookRoute = Router();
+WebhookRoute.post("/", createPaymentValidationMiddleware, PaymentControll.HandlePaymentWebhook.bind(PaymentControll));
 
-
-export {PaymentRoute};
+export {WebhookRoute};

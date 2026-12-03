@@ -13,8 +13,6 @@ const createPaymentSchema = z.object({
     .min(3, "A descrição é Obrigatória")
     .max(255, "A descrição deve ter no máximo 255 caracteres"),
 
-    reference: z.string().min(3, "A referência é Obrigatória").max(100, "A referência deve ter no máximo 100 caracteres"),
-
     method: z.enum(["pix"])
 });
 
