@@ -4,6 +4,10 @@ class PaymentRepository {
     async findAll(pageData) {
         if(pageData && pageData.page && pageData.limit){
             const offset = (pageData.page - 1) * pageData.limit;
+            if(pageData.status){
+                const payments = await db.all('SELECT * FROM payments WHERE status = ? LIMIT ? OFFSET ?', [pageData.status, pageData.limit, offset]);
+                return payments;
+            }
             const payments = await db.all('SELECT * FROM payments LIMIT ? OFFSET ?', [pageData.limit, offset]);
             return payments;
         } else {
