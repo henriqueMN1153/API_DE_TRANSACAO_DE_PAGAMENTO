@@ -399,13 +399,9 @@ O projeto tem como objetivo desenvolver uma API REST para gerenciamento de trans
 
 ## Uso de Inteligência Artificial
 
-Ferramentas de Inteligência Artificial foram utilizadas como apoio durante o desenvolvimento deste projeto, principalmente para:
+Durante o desenvolvimento, foram utilizadas ferramentas de inteligência artificial como apoio técnico:
 
-- Auxiliar na análise e revisão de código.
-- Esclarecer conceitos de arquitetura em camadas e organização de responsabilidades.
-- Apoiar a implementação e revisão das regras de negócio.
-- Auxiliar na integração com o gateway Juntos Se Faz.
-- Revisar rotas, middlewares, tratamento de erros e documentação Swagger.
-- Apoiar a elaboração e organização da documentação do projeto.
+- **ChatGPT (OpenAI):** utilizado para auxiliar na análise e revisão do código, esclarecer conceitos de arquitetura em camadas, discutir regras de negócio, apoiar a integração com o gateway Juntos Se Faz, revisar rotas, middlewares, tratamento de erros e documentação Swagger, além de auxiliar na organização do README.
+- **OpenAI Codex:** utilizado como ferramenta de apoio ao desenvolvimento, à criação e execução de testes automatizados e à padronização das mensagens de commit, seguindo a convenção Conventional Commits.
 
-As decisões de implementação, integração e ajustes foram realizadas e avaliadas durante o desenvolvimento, utilizando a IA como ferramenta de assistência, e não como substituta do processo de desenvolvimento e aprendizado.
+As ferramentas foram utilizadas como apoio ao processo de desenvolvimento. As decisões técnicas, a implementação, os ajustes e a validação dos resultados foram acompanhados durante a construção do projeto.

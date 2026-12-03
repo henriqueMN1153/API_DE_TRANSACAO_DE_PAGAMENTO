@@ -25,7 +25,7 @@ const paymentFilterSchema = z.object({
     
     page: z.coerce.number().int().positive().default(1).optional(),
 
-    limit: z.coerce.number().int().positive().default(10).max(100).optional()
+    limit: z.coerce.number().int().positive().max(100).default(10).optional()
 });
 
 export {createPaymentSchema, paymentIdSchema, paymentFilterSchema};
