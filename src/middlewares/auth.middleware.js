@@ -1,3 +1,6 @@
+import jwt from "jsonwebtoken";
+import env from "../config/env.js";
+
 export default function authMiddleware(req, res, next){
     const header = req.headers.authorization;
 
@@ -7,27 +10,23 @@ export default function authMiddleware(req, res, next){
         });
     }
 
-    const parts = header.split(" ");
+    const [scheme, token] = header.split(" ");
 
-    if(parts.length !== 2){
+
+    if(scheme.toLowerCase() !== "bearer" || !token){
         return res.status(401).json({
-            error:"Formato do token invalido"
+            error: "Formato de token inválido"
         });
     }
 
-    const [scheme, token] = parts;
-
-    if(scheme.toLowerCase() !== "bearer"){
+    try {
+        const decoded = jwt.verify(token, env.JWT_SECRET);
+        req.userId = decoded.id;
+        next();
+    } catch (error) {
         return res.status(401).json({
-            error: "Tipo de autenticação inválido"
+            error: "Token inválido"
         });
     }
 
-    if(!token || token.trim() === ""){
-        return res.status(401).json({
-            error:"Token inválido"
-        });
-    }
-
-    next();
 }

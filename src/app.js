@@ -1,5 +1,6 @@
 import express from 'express';
 import TaskRoute from "./routes/TaskRoute.js";
+import {PaymentRoute} from "./routes/PaymentRoute.js";
 
 import swaggerUi from 'swagger-ui-express';
 import swaggerSpec from './config/swagger.js';
@@ -22,7 +23,7 @@ app.use(cors(CorsOPTIONS));
 app.use(express.json());
 app.use(loggerMiddleware);
 app.use(limitOptions);
-app.use("/tasks",TaskRoute);
+app.use("/payments",PaymentRoute);
 app.use(notFoundMiddleware);
 app.use(errorMiddleware);
 
