@@ -225,7 +225,9 @@ As pastas `allure-results/` e `allure-report/` são arquivos gerados e estão no
 
 ### Integração contínua com GitHub Actions
 
-O workflow `.github/workflows/ci.yml` executa em cada push e pull request. Ele configura Node.js 20, instala as dependências com `npm ci`, executa os testes com Allure, gera o relatório HTML e publica o artefato `relatorio-allure` por 14 dias. Para baixar o relatório, abra a execução em **GitHub → Actions** e selecione o artefato na seção **Artifacts**.
+O workflow `.github/workflows/ci.yml` executa em cada push e pull request. Ele configura Node.js 20, instala as dependências com `npm ci`, executa os testes com Allure, gera o relatório HTML e publica o artefato `relatorio-allure` por 14 dias. Para baixar o artefato de uma execução, abra **GitHub → Actions** e selecione-o na seção **Artifacts**.
+
+Após uma execução bem-sucedida de push na branch `main`, o workflow também publica o relatório no GitHub Pages. [Abrir relatório Allure](https://henriquemn1153.github.io/API_DE_TRANSACAO_DE_PAGAMENTO/). A publicação requer **GitHub Actions** como origem em **Settings → Pages** e fica disponível após o primeiro deploy.
 
 No PowerShell do Windows, use `npm.cmd` no lugar de `npm` se a política de execução bloquear `npm.ps1`.
 
