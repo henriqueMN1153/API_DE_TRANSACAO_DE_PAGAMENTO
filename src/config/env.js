@@ -1,12 +1,12 @@
-import dotenv from 'dotenv';
+import dotenv from "dotenv";
 
 dotenv.config();
 
-
-export default{
-    PORT : process.env.PORT,
-    IP: process.env.IP,
-    JUNTOS_SE_FAZ_BASE_URL: process.env.JUNTOS_SE_FAZ_BASE_URL,
-    JUNTOS_SE_FAZ_TOKEN: process.env.JUNTOS_SE_FAZ_TOKEN,
-    JWT_SECRET: process.env.JWT_SECRET 
-}
+export default {
+    PORT: process.env.PORT || 3000,
+    IP: process.env.IP || "localhost",
+    JWT_SECRET: process.env.JWT_SECRET,
+    STRIPE_PUBLISHABLE_KEY: process.env.STRIPE_PUBLISHABLE_KEY,
+    STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
+    STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
+};

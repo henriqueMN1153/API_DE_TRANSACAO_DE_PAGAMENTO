@@ -1,31 +1,14 @@
-import {z} from 'zod';
+import { z } from "zod";
 
-const createPaymentSchema = z.object({
-    amount : z.coerce
-    .number()
-    .int()
-    .finite()
-    .positive()
-    .min(1, "O valor é Obrigatório"),
-    currency : z.literal("BRL", "A moeda deve ser BRL"),
-
-    description : z.string()
-    .min(3, "A descrição é Obrigatória")
-    .max(255, "A descrição deve ter no máximo 255 caracteres"),
-
-    method: z.enum(["pix"])
+const PaymentSchema = z.object({
+    amount: z.coerce.number()
+        .int("O valor deve ser informado em centavos inteiros")
+        .min(50, "O valor mínimo para PIX é 50 centavos"),
+    description: z.string().trim().max(255, "A descrição deve ter no máximo 255 caracteres").optional(),
 });
 
-const paymentIdSchema = z.object({
-    id: z.string().min(1, "O ID é Obrigatório")
+const PaymentIdSchema = z.object({
+    id: z.coerce.number().int().positive("O ID do pagamento deve ser positivo"),
 });
 
-const paymentFilterSchema = z.object({
-    status: z.enum(["pending", "approved", "declined", "failed"]).optional(),
-    
-    page: z.coerce.number().int().positive().default(1).optional(),
-
-    limit: z.coerce.number().int().positive().max(100).default(10).optional()
-});
-
-export {createPaymentSchema, paymentIdSchema, paymentFilterSchema};
+export { PaymentSchema, PaymentIdSchema };

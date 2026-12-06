@@ -1,407 +1,207 @@
-﻿# API de Transações de Pagamento
+# Rookie Fox — API de transações de pagamento
 
-API REST desenvolvida com Node.js e Express para criação, consulta e gerenciamento de pagamentos, com integração ao gateway Juntos Se Faz e armazenamento local utilizando SQLite.
+API REST para criar e acompanhar pagamentos de teste por PIX. O backend usa Stripe Checkout hospedado, associa cada pagamento a um usuário e mantém o estado local em SQLite. A integração está configurada para sandbox/test mode; este projeto não deve ser usado para cobranças reais sem uma revisão e configuração de produção.
 
-O projeto implementa uma arquitetura em camadas, validação de dados, controle de transições de status e comunicação com um serviço externo de pagamentos.
+## Objetivo
 
-## Tecnologias utilizadas
+O projeto demonstra uma API organizada em camadas para autenticação, criação de sessões de checkout, persistência de pagamentos e confirmação de status por webhooks assinados da Stripe.
 
-- **Node.js 20+** — ambiente de execução.
-- **Express** — construção da API REST.
-- **JavaScript (ES Modules)** — implementação da aplicação.
-- **SQLite** — persistência dos pagamentos.
-- **Zod** — validação de dados.
-- **Juntos Se Faz Gateway** — integração com o gateway de pagamentos.
-- **Swagger / OpenAPI** — documentação interativa.
-- **Docker Compose** — execução em containers.
+No momento, o fluxo implementado é de pagamento único em BRL, somente PIX. Stripe Invoicing não faz parte do escopo atual.
 
-## Requisitos
+## Tecnologias
 
-- Node.js 20 ou superior.
-- npm.
-- Credenciais e URL da API do gateway Juntos Se Faz.
-- Docker e Docker Compose (opcional).
+- Node.js 20 ou superior e JavaScript ES Modules
+- Express 5 para a API HTTP
+- Stripe Node SDK para Checkout Sessions
+- SQLite (`sqlite3` e `sqlite`) para persistência local
+- Zod para validação de entradas
+- bcrypt e jsonwebtoken para senha e autenticação JWT
+- Swagger UI / OpenAPI para consulta da documentação
+- Helmet, CORS e express-rate-limit para configurações de segurança e limite de requisições
+- dotenv para carregar variáveis de ambiente
 
 ## Arquitetura
 
-A aplicação utiliza uma arquitetura em camadas para separar as responsabilidades e facilitar a manutenção.
-
 ```text
-Request
-   |
-   v
-Routes
-   |
-   v
-Middlewares
-   |
-   v
-Controller
-   |
-   v
-Service
-   |
-   +------> Gateway Juntos Se Faz
-   |
-   v
-Repository
-   |
-   v
-SQLite
+Cliente
+  └─ Rotas Express
+      ├─ Middlewares (JWT e validação Zod)
+      └─ Controllers
+          └─ Services
+              ├─ Stripe Checkout / eventos Stripe
+              └─ Repositories
+                  └─ SQLite
+
+Stripe
+  └─ Webhook com corpo bruto
+      └─ Verificação de assinatura
+          └─ Controller e serviço de pagamentos
+              └─ Atualização idempotente no SQLite
 ```
 
-**Responsabilidades:**
+As rotas recebem as requisições; middlewares autenticam e validam; controllers coordenam entrada e resposta HTTP; services implementam o fluxo de negócio e a comunicação com Stripe; repositories persistem usuários, pagamentos e eventos processados.
 
-- **Routes:** definem os endpoints e associam middlewares e controllers.
-- **Middlewares:** validam os dados recebidos e executam verificações antes dos controllers.
-- **Controllers:** recebem as requisições, acionam os serviços e retornam as respostas HTTP.
-- **Services:** concentram as regras de negócio, controlam as transições de status e realizam a comunicação com o gateway.
-- **Repositories:** executam as operações de consulta e persistência no banco de dados.
-- **Database:** gerencia a conexão e a inicialização do SQLite.
-- **Utils:** reúne utilitários, incluindo o tratamento padronizado de erros.
+## Requisitos
 
-## Funcionalidades
+- Node.js 20+
+- npm
+- Uma conta Stripe em sandbox/test mode para obter as chaves de teste
+- Stripe CLI para encaminhar webhooks ao servidor local (recomendado para testar a confirmação)
 
-- Criação de pagamentos via PIX.
-- Geração de referência única para identificação dos pagamentos.
-- Integração com o gateway Juntos Se Faz.
-- Persistência local dos registros em SQLite.
-- Consulta de pagamentos por identificador interno.
-- Listagem de pagamentos com suporte à paginação.
-- Consulta individual do status de um pagamento.
-- Solicitação de aprovação, cancelamento e recusa ao gateway.
-- Recebimento de atualizações de pagamento por webhook.
-- Validação de dados de entrada.
-- Controle de transições permitidas entre os status.
-- Tratamento centralizado de erros.
+## Instalação e execução local
 
-## Configuração
+1. Instale as dependências:
 
-Crie um arquivo `.env` na raiz do projeto:
+   ```bash
+   npm install
+   ```
 
-```env
-PORT=3000
-IP=localhost
-JUNTOS_SE_FAZ_BASE_URL=https://url-do-gateway
-JUNTOS_SE_FAZ_TOKEN=seu-token
-JWT_SECRET=segredo-jwt
-```
+2. Copie `.env.example` para `.env` e preencha as variáveis com os valores do seu ambiente Stripe de teste. Nunca publique nem versione `.env`.
 
-| Variável | Descrição |
+   PowerShell:
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+   macOS/Linux:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+3. Inicie a API:
+
+   ```bash
+   npm start
+   ```
+
+O servidor usa a porta definida em `PORT` (3000 no exemplo). Na inicialização, cria as tabelas `usuarios`, `payments` e `stripe_events` no arquivo `src/database/db.sqlite`; não é necessário instalar um servidor de banco de dados separado.
+
+## Variáveis de ambiente
+
+O arquivo `.env.example` contém nomes e valores de exemplo, não credenciais válidas.
+
+| Variável | Uso |
 |---|---|
-| `PORT` | Porta utilizada pelo servidor |
-| `IP` | Endereço utilizado na definição do servidor no Swagger |
-| `JUNTOS_SE_FAZ_BASE_URL` | URL base da API do gateway |
-| `JUNTOS_SE_FAZ_TOKEN` | Token de autenticação do gateway |
-| `JWT_SECRET` | Segredo utilizado pela configuração de autenticação existente |
+| `PORT` | Porta HTTP local da API. |
+| `IP` | Host local usado na URL de retorno do Checkout e na configuração do Swagger; use `localhost` no desenvolvimento local. |
+| `JWT_SECRET` | Segredo local usado para assinar e validar tokens JWT. Gere um valor próprio e não o compartilhe. |
+| `STRIPE_SECRET_KEY` | Chave secreta da conta Stripe de teste (`sk_test_...`), usada somente no backend. |
+| `STRIPE_PUBLISHABLE_KEY` | Chave publicável (`pk_test_...`). O Checkout hospedado atual não a utiliza; fica disponível caso uma interface Stripe.js seja adicionada depois. |
+| `STRIPE_WEBHOOK_SECRET` | Segredo de assinatura (`whsec_...`) fornecido pelo Stripe CLI para validar webhooks locais. |
 
-**Observações:**
+Para o fluxo local, a configuração dinâmica aceita PIX e a sessão filtra os métodos para apresentar somente PIX. A variável `STRIPE_PIX_CONFIGURATION_ID`, usada em uma configuração anterior, não é necessária no fluxo atual.
 
-- `JWT_SECRET` é lido pela configuração de autenticação, mas o middleware de autenticação não está aplicado às rotas de pagamento.
-- `IP` é utilizado na configuração do endereço do servidor na documentação Swagger.
-- Não compartilhe o arquivo `.env` nem versione credenciais no repositório.
+## Fluxo de pagamento
 
-## Instalação e execução
+1. O cliente cria uma conta ou entra para receber um token JWT.
+2. O cliente autenticado envia um pedido para `POST /payments`.
+3. A API valida o valor, gera uma referência UUID interna, registra o pagamento como `pending` e cria uma Checkout Session no Stripe em modo de teste.
+4. A API devolve `checkout_url`. O cliente pode abrir essa URL para ver o Checkout hospedado; não conclua o pagamento se quiser apenas testar a criação da sessão.
+5. O Stripe envia eventos ao webhook. A API valida a assinatura usando o corpo bruto da requisição antes de processar o evento e atualiza o estado local uma única vez.
 
-Clone o repositório:
+A criação da Checkout Session não confirma que o pagamento foi concluído. O status local só muda quando um evento válido do Stripe confirma o resultado. A página de retorno do Checkout não substitui o webhook.
 
-```bash
-git clone <URL_DO_REPOSITORIO>
+### Status locais
+
+- `pending`: sessão criada, aguardando resultado do pagamento.
+- `paid`: pagamento confirmado pelo Stripe.
+- `failed`: tentativa de pagamento falhou.
+- `expired`: sessão expirou sem confirmação.
+
+## Endpoints da API
+
+As rotas de autenticação e pagamentos usam JSON. As rotas de pagamento exigem `Authorization: Bearer <token>`. O webhook não usa JWT; autentica a origem pela assinatura Stripe.
+
+| Método | Caminho | Autenticação | Descrição |
+|---|---|---|---|
+| `POST` | `/auth/register` | Não | Cria usuário e retorna token JWT. |
+| `POST` | `/auth/login` | Não | Autentica usuário e retorna token JWT. |
+| `PUT` | `/auth/update` | JWT | Atualiza os dados do usuário autenticado. |
+| `POST` | `/payments` | JWT | Cria pagamento PIX e retorna os dados locais e `checkout_url`. |
+| `GET` | `/payments/:id` | JWT | Consulta pagamento do usuário autenticado. |
+| `GET` | `/payments/:id/status` | JWT | Consulta o status local do pagamento. |
+| `POST` | `/webhooks/` | Assinatura Stripe | Recebe e processa eventos Stripe. |
+
+### Criar usuário
+
+`POST /auth/register`
+
+```json
+{
+  "nome": "Usuário de teste",
+  "email": "teste@example.com",
+  "password": "Teste123"
+}
 ```
 
-Acesse a pasta do projeto:
-
-```bash
-cd <NOME_DO_PROJETO>
-```
-
-Instale as dependências:
-
-```bash
-npm install
-```
-
-Inicie a aplicação:
-
-```bash
-npm start
-```
-
-Na inicialização, a aplicação executa a migração do banco SQLite.
-
-A documentação interativa fica disponível em:
-
-```text
-http://localhost:3000/api-docs
-```
-
-Caso a variável `PORT` tenha outro valor, ajuste o endereço.
-
-### Execução com Docker Compose
-
-Também é possível executar a aplicação utilizando Docker Compose:
-
-```bash
-docker compose up --build
-```
-
-O Compose expõe a porta `3000`. Configure as variáveis de ambiente do gateway no container antes de executar operações que dependem da integração externa.
-
-## Banco de dados
-
-Os pagamentos são armazenados localmente em SQLite.
-
-O modelo de pagamento contempla os seguintes campos:
-
-| Campo | Descrição |
-|---|---|
-| `id` | Identificador interno do pagamento |
-| `reference` | Referência única utilizada para localizar o pagamento |
-| `external_id` | Identificador da transação no gateway |
-| `amount` | Valor do pagamento em centavos |
-| `currency` | Moeda utilizada |
-| `description` | Descrição do pagamento |
-| `method` | Método de pagamento |
-| `status` | Situação atual do pagamento |
-| `created_at` | Data de criação |
-| `updated_at` | Data da última atualização |
-
-O valor monetário é armazenado em centavos. Por exemplo, R$ 39,90 corresponde a `3990`.
-
-### Status de pagamento
-
-| Status | Descrição |
-|---|---|
-| `pending` | Pagamento aguardando confirmação |
-| `approved` | Pagamento aprovado |
-| `declined` | Pagamento recusado |
-| `failed` | Pagamento com falha |
-| `cancelled` | Pagamento cancelado |
-
-### Regras de transição
-
-A aplicação centraliza as regras de alteração de status no serviço de pagamentos:
-
-- Pagamentos `pending` podem avançar para outros status válidos.
-- Pagamentos `approved` só podem ser cancelados.
-- Pagamentos `declined`, `failed` e `cancelled` não permitem novas transições.
-- O processamento do webhook rejeita atualizações que repetem o status já registrado.
-- Transições não permitidas retornam erro HTTP `409`.
-
-## Endpoints
-
-Considerando a montagem das rotas no caminho `/payments`, os endpoints disponíveis são:
-
-| Método | Caminho | Descrição |
-|---|---|---|
-| `POST` | `/payments` | Cria um pagamento |
-| `GET` | `/payments` | Lista pagamentos |
-| `GET` | `/payments/:id` | Busca pagamento por ID interno |
-| `GET` | `/payments/:id/status` | Consulta o status local |
-| `POST` | `/payments/:id/approve` | Solicita aprovação ao gateway |
-| `POST` | `/payments/:id/cancel` | Solicita cancelamento ao gateway |
-| `POST` | `/payments/:id/decline` | Solicita recusa ao gateway |
-| `POST` | `/webhooks/` | Recebe atualização de pagamento |
-
-O caminho do webhook depende da montagem de `WebhookRoute` no arquivo principal da aplicação. Neste projeto, ele está documentado como `/webhooks/`.
+A senha deve ter entre 8 e 12 caracteres conforme a validação atual. A resposta inclui um token. Use esse token nas requisições protegidas.
 
 ### Criar pagamento
 
 `POST /payments`
 
-Exemplo de requisição:
+Cabeçalho:
 
-```http
-POST /payments
+```text
+Authorization: Bearer <token retornado pelo login ou cadastro>
 Content-Type: application/json
 ```
+
+Corpo:
 
 ```json
 {
   "amount": 3990,
-  "currency": "BRL",
-  "description": "Pagamento de um produto",
-  "reference": "pedido-123",
-  "method": "pix"
+  "description": "Pagamento de teste"
 }
 ```
 
-Os dados são validados antes de serem enviados ao gateway.
+`amount` é um inteiro em centavos; `3990` representa R$ 39,90. O mínimo aceito para PIX é 50 centavos. A moeda (`brl`) e o método (`pix`) são definidos pelo servidor, não pelo cliente.
 
-- `amount`: valor inteiro positivo em centavos.
-- `currency`: moeda aceita, `BRL`.
-- `description`: descrição do pagamento.
-- `reference`: campo exigido pelo middleware atual.
-- `method`: método aceito, `pix`.
-
-A aplicação gera uma referência UUID internamente no serviço de pagamentos. A relação entre a referência enviada pelo cliente e a referência gerada pela API precisa ser conferida no fluxo atual de criação.
-
-Após a resposta bem-sucedida do gateway, o pagamento é registrado localmente.
-
-Resposta de sucesso: `201 Created`.
-
-### Listar pagamentos
-
-`GET /payments`
-
-Exemplo:
-
-```http
-GET /payments?page=1&limit=10&status=pending
-```
-
-Parâmetros:
-
-| Parâmetro | Descrição |
-|---|---|
-| `page` | Número da página, deve ser positivo |
-| `limit` | Quantidade de registros por página, de 1 a 100 |
-| `status` | Status informado para validação |
-
-A paginação é aplicada quando `page` e `limit` são enviados juntos.
-
-**Limitação atual:** o parâmetro `status` é validado, mas ainda não restringe os resultados retornados pelo repositório.
+Resposta de criação: `201 Created`, incluindo o registro local e `checkout_url`. A URL abre o Checkout Stripe de teste.
 
 ### Consultar pagamento
 
-`GET /payments/:id`
+Use `GET /payments/:id` ou `GET /payments/:id/status` com o mesmo cabeçalho JWT. O pagamento só é visível para o usuário associado a ele.
 
-Retorna os dados completos de um pagamento utilizando seu identificador interno.
+## Swagger UI e testes locais da API
 
-### Consultar status
+Com o servidor iniciado, abra:
 
-`GET /payments/:id/status`
-
-Retorna exclusivamente o status registrado localmente para o pagamento.
-
-Exemplo de resposta:
-
-```json
-{
-  "status": "pending"
-}
+```text
+http://localhost:3000/api-docs
 ```
 
-### Aprovar pagamento
+Se `PORT` tiver outro valor, use essa porta. No Swagger UI, autorize as rotas protegidas com o token recebido em `/auth/register` ou `/auth/login`. A documentação OpenAPI por endpoint pode estar incompleta; a tabela de endpoints e exemplos deste README descrevem o fluxo disponível.
 
-`POST /payments/:id/approve`
+Também é possível usar Postman, Insomnia ou `curl`: registre/entre, copie o token e envie o pedido autenticado para `/payments`. A API cria a sessão, mas não inicia nem conclui automaticamente o pagamento.
 
-Localiza o pagamento pelo ID interno, verifica se a transição é permitida e solicita a aprovação ao gateway.
+### Webhooks no ambiente local
 
-Após uma resposta bem-sucedida, o status retornado pelo gateway é registrado no banco local.
+Com o servidor em execução, abra outro terminal e encaminhe eventos usando a Stripe CLI:
 
-### Cancelar pagamento
-
-`POST /payments/:id/cancel`
-
-Localiza o pagamento, verifica as regras de transição e solicita o cancelamento ao gateway.
-
-Após uma resposta bem-sucedida, o registro local é atualizado.
-
-### Recusar pagamento
-
-`POST /payments/:id/decline`
-
-Localiza o pagamento, verifica se a transição é permitida e solicita a recusa ao gateway.
-
-Após uma resposta bem-sucedida, o registro local é atualizado.
-
-### Webhook
-
-`POST /webhooks/`
-
-O receptor de webhook recebe uma referência e um status para localizar o pagamento correspondente e processar a atualização local.
-
-Exemplo do payload esperado pelo handler:
-
-```json
-{
-  "reference": "550e8400-e29b-41d4-a716-446655440000",
-  "status": "approved"
-}
+```bash
+stripe listen --forward-to localhost:3000/webhooks/
 ```
 
-**Limitação atual:** a rota utiliza o middleware de validação de criação, que exige `amount`, `currency`, `description`, `reference` e `method`, enquanto o handler também exige `status`.
+A CLI imprime um segredo `whsec_...`. Configure esse valor em `STRIPE_WEBHOOK_SECRET` no `.env` e reinicie a API. Não use um segredo de endpoint diferente do que a CLI está usando.
 
-Consequentemente, o payload acima, isoladamente, não passa pelo middleware atual. O middleware de webhook precisa de uma validação própria para receber somente os campos necessários.
+## Testes automatizados
 
-A documentação disponível do ambiente de staging do gateway também não especifica a entrega automática de notificações, o formato oficial do payload, a autenticação por assinatura ou as regras de retentativa. Portanto, a existência do receptor não significa que a entrega automática pelo gateway esteja configurada.
+O projeto contém testes Node.js nativos na pasta `tests/`. Para executá-los:
 
-## Integração com o gateway Juntos Se Faz
-
-A comunicação com o gateway é realizada por requisições HTTP autenticadas utilizando Bearer Token.
-
-O serviço responsável pela integração concentra as operações de:
-
-- Criação de pagamentos.
-- Aprovação de pagamentos.
-- Cancelamento de pagamentos.
-- Recusa de pagamentos.
-
-O identificador retornado pelo gateway é armazenado em `external_id`, enquanto a API mantém sua própria identificação local.
-
-**Ambiente de staging:** as operações do simulador não representam transações financeiras reais e não garantem persistência do estado no gateway. O banco SQLite da aplicação mantém os registros locais.
-
-## Tratamento de erros
-
-A aplicação utiliza uma classe `AppError` para representar erros de negócio e encaminhá-los ao middleware geral de tratamento de erros.
-
-Principais códigos de resposta:
-
-| Código HTTP | Descrição |
-|---|---|
-| `200` | Operação de consulta ou atualização concluída |
-| `201` | Pagamento criado |
-| `400` | Dados inválidos ou atualização rejeitada |
-| `404` | Pagamento não encontrado |
-| `409` | Transição de status não permitida |
-| `502` | Falha na comunicação com o gateway |
-| `500` | Erro interno do servidor |
-
-Os erros tratados pelo middleware geral utilizam o formato:
-
-```json
-{
-  "error": "Payment not found"
-}
+```bash
+npm test
 ```
 
-Os erros de validação utilizam o formato:
+Os testes existentes incluem casos da integração anterior com Juntos Se Faz e precisam ser atualizados para refletir Stripe Checkout e os novos eventos antes de serem considerados uma validação completa da integração atual.
 
-```json
-{
-  "errors": [
-    {
-      "field": "amount",
-      "message": "Invalid amount"
-    }
-  ]
-}
-```
+## Uso de inteligência artificial
 
-A aplicação também utiliza um limite global de 100 requisições por janela de 15 minutos.
+ChatGPT e OpenAI Codex foram usados como apoio para analisar a arquitetura, explicar conceitos da integração Stripe, revisar fluxos, sugerir alterações e ajudar na documentação. A IA é uma ferramenta de apoio: decisões técnicas e validação do resultado permanecem responsabilidade de quem mantém o projeto.
 
-## Pontos de atenção
+## API hospedada
 
-Existem algumas inconsistências identificadas na implementação atual que precisam ser corrigidas para garantir o funcionamento completo da aplicação:
-
-1. **Referência do pagamento:** o middleware atual exige `reference` na criação, mas o serviço gera uma referência UUID internamente e substitui o valor recebido. É necessário definir se a referência será fornecida pelo cliente ou gerada exclusivamente pela API.
-
-2. **Coluna de referência no SQLite:** há uma divergência entre o nome da coluna criada pela migração (`reference_id`) e o nome utilizado pelo repositório (`reference`). A migração e o repositório precisam utilizar o mesmo nome para que a criação e a busca por referência funcionem corretamente.
-
-3. **Validação do webhook:** a rota utiliza o middleware de criação de pagamento, que exige campos desnecessários para uma atualização de status. O ideal é implementar um middleware específico para o payload do webhook.
-
-4. **Filtro por status:** o parâmetro `status` é validado, mas ainda não é aplicado na consulta do repositório.
-
-## Objetivo do projeto
-
-O projeto tem como objetivo desenvolver uma API REST para gerenciamento de transações de pagamento, aplicando conceitos de arquitetura em camadas, integração com serviços externos, persistência relacional, validação de dados, tratamento de erros e controle de regras de negócio.
-
-## Uso de Inteligência Artificial
-
-Durante o desenvolvimento, foram utilizadas ferramentas de inteligência artificial como apoio técnico:
-
-- **ChatGPT (OpenAI):** utilizado para auxiliar na análise e revisão do código, esclarecer conceitos de arquitetura em camadas, discutir regras de negócio, apoiar a integração com o gateway Juntos Se Faz, revisar rotas, middlewares, tratamento de erros e documentação Swagger, além de auxiliar na organização do README.
-- **OpenAI Codex:** utilizado como ferramenta de apoio ao desenvolvimento, à criação e execução de testes automatizados e à padronização das mensagens de commit, seguindo a convenção Conventional Commits.
-
-As ferramentas foram utilizadas como apoio ao processo de desenvolvimento. As decisões técnicas, a implementação, os ajustes e a validação dos resultados foram acompanhados durante a construção do projeto.
+Não encontrei uma URL de implantação hospedada configurada ou documentada neste repositório. O endereço indicado neste momento é o ambiente local (`http://localhost:<PORT>`).

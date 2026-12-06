@@ -1,217 +1,162 @@
-﻿import {Router} from "express";
+import {Router} from "express";
 import PaymentControll from "../controllers/PaymentControll.js";
-import {WebhookRoute} from "./WebhookRoute.js";
-import {createPaymentValidationMiddleware, paymentIdSchemaValidationMiddleware, paymentFilterSchemaValidationMiddleware} from "../middlewares/paymentValidation.middleware.js";
+import {
+    paymentIdValidationMiddleware,
+    paymentValidationMiddleware,
+} from "../middlewares/paymentValidation.middleware.js";
+import authMiddleware from "../middlewares/auth.middleware.js";
 
 const PaymentRoute = Router();
-
-PaymentRoute.post("/", createPaymentValidationMiddleware, PaymentControll.HandleCreatePayment.bind(PaymentControll));
-PaymentRoute.get("/", paymentFilterSchemaValidationMiddleware, PaymentControll.HandleGetAll.bind(PaymentControll));
-PaymentRoute.get("/:id/status", paymentIdSchemaValidationMiddleware, PaymentControll.HandleGetPaymentStatus.bind(PaymentControll));
-PaymentRoute.get("/:id", paymentIdSchemaValidationMiddleware, PaymentControll.HandleGetById.bind(PaymentControll));
-PaymentRoute.post("/:id/approve", paymentIdSchemaValidationMiddleware, PaymentControll.HandleApprovePayment.bind(PaymentControll));
-PaymentRoute.post("/:id/cancel", paymentIdSchemaValidationMiddleware, PaymentControll.HandleCancelPayment.bind(PaymentControll));
-PaymentRoute.post("/:id/decline", paymentIdSchemaValidationMiddleware, PaymentControll.HandleDeclinePayment.bind(PaymentControll));
-PaymentRoute.use("/webhook", WebhookRoute);
-export {PaymentRoute};
+PaymentRoute.use(authMiddleware);
 
 /**
  * @swagger
  * tags:
- *   name: Payments
- *   description: Criação, consulta e atualização de pagamentos
- *
+ *   name: Pagamentos
+ *   description: Criação e consulta de pagamentos PIX
  * components:
  *   schemas:
- *     Payment:
+ *     CriarPagamento:
+ *       type: object
+ *       required: [amount]
+ *       properties:
+ *         amount:
+ *           type: integer
+ *           minimum: 50
+ *           description: Valor em centavos. 3990 representa R$ 39,90.
+ *           example: 3990
+ *         description:
+ *           type: string
+ *           maxLength: 255
+ *           example: Pagamento de teste
+ *     Pagamento:
  *       type: object
  *       properties:
  *         id:
  *           type: integer
- *           example: 1
  *         reference:
  *           type: string
- *           description: Referência externa enviada no payload e usada para localizar o pagamento
- *           example: "550e8400-e29b-41d4-a716-446655440000"
- *         external_id:
- *           type: string
- *           nullable: true
- *           description: Identificador da transação no gateway
- *           example: "txn_123456"
+ *         user_id:
+ *           type: integer
  *         amount:
  *           type: integer
- *           description: Valor em centavos
  *           example: 3990
  *         currency:
  *           type: string
- *           example: BRL
+ *           example: brl
  *         description:
  *           type: string
- *           example: "Pagamento de um produto"
+ *           nullable: true
  *         method:
  *           type: string
- *           enum: [pix]
  *           example: pix
  *         status:
  *           type: string
- *           enum: [pending, approved, declined, failed, cancelled]
- *           example: pending
+ *           enum: [pending, paid, failed, expired]
+ *         stripe_checkout_session_id:
+ *           type: string
+ *           nullable: true
+ *         stripe_payment_intent_id:
+ *           type: string
+ *           nullable: true
  *         created_at:
  *           type: string
  *           format: date-time
  *         updated_at:
  *           type: string
  *           format: date-time
- *     CreatePayment:
- *       type: object
- *       required: [amount, currency, description, reference, method]
- *       properties:
- *         amount:
- *           type: integer
- *           minimum: 1
- *           description: Valor em centavos
- *           example: 3990
- *         currency:
- *           type: string
- *           enum: [BRL]
- *         description:
- *           type: string
- *           minLength: 3
- *           maxLength: 255
- *         reference:
- *           type: string
- *           minLength: 3
- *           maxLength: 100
- *           description: Referência do pagamento fornecida pelo cliente
- *         method:
- *           type: string
- *           enum: [pix]
- *     Error:
+ *     ErroPagamento:
  *       type: object
  *       properties:
  *         error:
  *           type: string
- *           example: Payment not found
- *     ValidationError:
- *       type: object
- *       properties:
- *         errors:
- *           type: array
- *           items:
- *             type: object
- *             properties:
- *               field:
- *                 type: string
- *               message:
- *                 type: string
  */
 
 /**
  * @swagger
  * /payments:
  *   post:
- *     summary: Criar pagamento
- *     description: Envia o pagamento ao gateway e registra o resultado localmente. A validação atual exige `reference` no corpo.
- *     tags: [Payments]
+ *     summary: Criar pagamento PIX
+ *     tags: [Pagamentos]
+ *     security:
+ *       - bearerAuth: []
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
- *             $ref: '#/components/schemas/CreatePayment'
+ *             $ref: "#/components/schemas/CriarPagamento"
  *     responses:
  *       201:
- *         description: Pagamento criado
+ *         description: Pagamento criado; a resposta inclui a URL do Checkout Stripe
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/Payment'
+ *               type: object
+ *               properties:
+ *                 payment:
+ *                   $ref: "#/components/schemas/Pagamento"
+ *                 checkout_url:
+ *                   type: string
+ *                   format: uri
  *       400:
- *         description: Dados inválidos
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/ValidationError'
+ *         description: Valor ou descrição inválidos
+ *       401:
+ *         description: Token ausente ou inválido
  *       502:
- *         description: Erro ao comunicar com o gateway
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Error'
- *   get:
- *     summary: Listar pagamentos
- *     description: Retorna os pagamentos; `page` e `limit` são opcionais. A paginação só é aplicada quando ambos são informados.
- *     tags: [Payments]
- *     parameters:
- *       - in: query
- *         name: status
- *         schema:
- *           type: string
- *           enum: [pending, approved, declined, failed]
- *         description: Validado pela API, mas atualmente não aplicado como filtro
- *       - in: query
- *         name: page
- *         schema:
- *           type: integer
- *           minimum: 1
- *           default: 1
- *       - in: query
- *         name: limit
- *         schema:
- *           type: integer
- *           minimum: 1
- *           maximum: 100
- *           default: 10
- *     responses:
- *       200:
- *         description: Lista de pagamentos
- *         content:
- *           application/json:
- *             schema:
- *               type: array
- *               items:
- *                 $ref: '#/components/schemas/Payment'
- *       400:
- *         description: Filtros inválidos
+ *         description: Não foi possível criar o Checkout
  */
+PaymentRoute.post("/", paymentValidationMiddleware, PaymentControll.HandleCreatePayment.bind(PaymentControll));
 
 /**
  * @swagger
  * /payments/{id}:
  *   get:
- *     summary: Buscar pagamento por ID interno
- *     tags: [Payments]
+ *     summary: Consultar pagamento
+ *     tags: [Pagamentos]
+ *     security:
+ *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id
  *         required: true
  *         schema:
- *           type: string
- *         example: "1"
+ *           type: integer
+ *           minimum: 1
  *     responses:
  *       200:
  *         description: Pagamento encontrado
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/Payment'
+ *               $ref: "#/components/schemas/Pagamento"
  *       400:
  *         description: ID inválido
+ *       401:
+ *         description: Token ausente ou inválido
  *       404:
  *         description: Pagamento não encontrado
+ */
+PaymentRoute.get("/:id", paymentIdValidationMiddleware, PaymentControll.HandleGetById.bind(PaymentControll));
+
+/**
+ * @swagger
  * /payments/{id}/status:
  *   get:
- *     summary: Consultar status de pagamento
- *     tags: [Payments]
+ *     summary: Consultar status do pagamento
+ *     tags: [Pagamentos]
+ *     security:
+ *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id
  *         required: true
  *         schema:
- *           type: string
+ *           type: integer
+ *           minimum: 1
  *     responses:
  *       200:
- *         description: Status atual
+ *         description: Status atual do pagamento
  *         content:
  *           application/json:
  *             schema:
@@ -219,73 +164,14 @@ export {PaymentRoute};
  *               properties:
  *                 status:
  *                   type: string
- *                   enum: [pending, approved, declined, failed, cancelled]
+ *                   enum: [pending, paid, failed, expired]
+ *       400:
+ *         description: ID inválido
+ *       401:
+ *         description: Token ausente ou inválido
  *       404:
  *         description: Pagamento não encontrado
- * /payments/{id}/approve:
- *   post:
- *     summary: Aprovar pagamento no gateway
- *     tags: [Payments]
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *     responses:
- *       200:
- *         description: Pagamento aprovado
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 message:
- *                   type: string
- *                 payment:
- *                   $ref: '#/components/schemas/Payment'
- *       404:
- *         description: Pagamento não encontrado
- *       409:
- *         description: Transição de status não permitida
- *       502:
- *         description: Erro no gateway
- * /payments/{id}/cancel:
- *   post:
- *     summary: Cancelar pagamento no gateway
- *     tags: [Payments]
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *     responses:
- *       200:
- *         description: Pagamento cancelado
- *       404:
- *         description: Pagamento não encontrado
- *       409:
- *         description: Transição de status não permitida
- *       502:
- *         description: Erro no gateway
- * /payments/{id}/decline:
- *   post:
- *     summary: Recusar pagamento no gateway
- *     tags: [Payments]
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *     responses:
- *       200:
- *         description: Pagamento recusado
- *       404:
- *         description: Pagamento não encontrado
- *       409:
- *         description: Transição de status não permitida
- *       502:
- *         description: Erro no gateway
  */
+PaymentRoute.get("/:id/status", paymentIdValidationMiddleware, PaymentControll.HandleGetPaymentStatus.bind(PaymentControll));
+
+export { PaymentRoute };
