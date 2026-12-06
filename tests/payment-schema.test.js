@@ -1,45 +1,33 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPaymentSchema, paymentIdSchema, paymentFilterSchema } from "../src/schemas/PaymentSchema.js";
+import { PaymentSchema, PaymentIdSchema } from "../src/schemas/PaymentSchema.js";
 
-test("schema validates a payment with supported currency, method and amount", () => {
-  const result = createPaymentSchema.safeParse({
-    amount: "1500", currency: "BRL", description: "Pedido de teste", method: "pix",
-  });
+test("schema accepts an amount in cents and an optional description", () => {
+    const result = PaymentSchema.safeParse({ amount: "1500", description: "Pedido de teste" });
 
-  assert.equal(result.success, true);
-  assert.equal(result.data.amount, 1500);
+    assert.equal(result.success, true);
+    assert.equal(result.data.amount, 1500);
+    assert.equal(result.data.description, "Pedido de teste");
 });
 
-test("schema rejects unsupported and malformed payment data", () => {
-  for (const payment of [
-    { amount: 0, currency: "BRL", description: "Pedido", method: "pix" },
-    { amount: 10.5, currency: "BRL", description: "Pedido", method: "pix" },
-    { amount: 10, currency: "USD", description: "Pedido", method: "pix" },
-    { amount: 10, currency: "BRL", description: "oi", method: "pix" },
-    { amount: 10, currency: "BRL", description: "Pedido", method: "cartao" },
-  ]) assert.equal(createPaymentSchema.safeParse(payment).success, false);
+test("schema rejects amounts below the PIX minimum or with decimal cents", () => {
+    assert.equal(PaymentSchema.safeParse({ amount: 49 }).success, false);
+    assert.equal(PaymentSchema.safeParse({ amount: 50.5 }).success, false);
 });
 
-test("payment ID requires a non-empty string", () => {
-  assert.equal(paymentIdSchema.safeParse({ id: "12" }).success, true);
-  assert.equal(paymentIdSchema.safeParse({ id: "" }).success, false);
-  assert.equal(paymentIdSchema.safeParse({ id: 12 }).success, false);
+test("schema rejects descriptions longer than 255 characters", () => {
+    assert.equal(PaymentSchema.safeParse({ amount: 500, description: "a".repeat(256) }).success, false);
 });
 
-test("payment filters coerce pagination values and reject limits above 100", () => {
-  const parsed = paymentFilterSchema.parse({ page: "2", limit: "25", status: "pending" });
-  assert.deepEqual(parsed, { page: 2, limit: 25, status: "pending" });
-  assert.equal(paymentFilterSchema.safeParse({ page: "0" }).success, false);
-  assert.equal(paymentFilterSchema.safeParse({ limit: "101" }).success, false);
-  assert.equal(paymentFilterSchema.safeParse({ status: "unknown" }).success, false);
+test("payment ID schema coerces positive integer strings", () => {
+    const result = PaymentIdSchema.safeParse({ id: "12" });
+
+    assert.equal(result.success, true);
+    assert.equal(result.data.id, 12);
 });
 
-test("create-payment schema strips client-supplied reference", () => {
-  const result = createPaymentSchema.safeParse({
-    amount: 1500, currency: "BRL", description: "Pedido de teste", method: "pix", reference: "ref-123",
-  });
-  // This assertion captures current Zod behavior so a future schema change is deliberate.
-  assert.equal(result.success, true);
-  assert.equal(result.data.reference, undefined);
+test("payment ID schema rejects zero, negative and fractional IDs", () => {
+    for (const id of ["0", "-1", "1.5", "abc"]) {
+        assert.equal(PaymentIdSchema.safeParse({ id }).success, false);
+    }
 });
