@@ -3,3 +3,5 @@ node_modules/
 .vscode
 .agents/
 src/database/db.sqlite
+allure-results/
+allure-report/

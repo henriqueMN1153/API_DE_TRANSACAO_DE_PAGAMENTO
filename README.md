@@ -85,7 +85,7 @@ O arquivo `.env.example` contém nomes e valores de exemplo, não credenciais v�
 | Variável | Uso |
 |---|---|
 | `PORT` | Porta HTTP local da API. |
-| `IP` | Host local usado na URL de retorno do Checkout e na configuração do Swagger; use `localhost` no desenvolvimento local. |
+| `IP` | Host usado nas URLs de retorno do Checkout, na configuração do Swagger e na mensagem de inicialização; use `localhost` no desenvolvimento local. |
 | `JWT_SECRET` | Segredo local usado para assinar e validar tokens JWT. Gere um valor próprio e não o compartilhe. |
 | `STRIPE_SECRET_KEY` | Chave secreta da conta Stripe de teste (`sk_test_...`), usada somente no backend. |
 | `STRIPE_PUBLISHABLE_KEY` | Chave publicável (`pk_test_...`). O Checkout hospedado atual não a utiliza; fica disponível caso uma interface Stripe.js seja adicionada depois. |
@@ -183,20 +183,51 @@ Também é possível usar Postman, Insomnia ou `curl`: registre/entre, copie o t
 Com o servidor em execução, abra outro terminal e encaminhe eventos usando a Stripe CLI:
 
 ```bash
-stripe listen --forward-to localhost:3000/webhooks/
+stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired --forward-to localhost:3000/webhooks/
 ```
 
 A CLI imprime um segredo `whsec_...`. Configure esse valor em `STRIPE_WEBHOOK_SECRET` no `.env` e reinicie a API. Não use um segredo de endpoint diferente do que a CLI está usando.
 
+### Teste local dos webhooks
+
+Inicie a API e, em outro terminal, rode o listener acima antes de criar um novo Checkout. A CLI encaminha eventos recebidos enquanto está conectada; ela não reenvia eventos anteriores automaticamente. Para outra porta, substitua `3000` pela porta configurada em `PORT`. Se necessário, use `127.0.0.1` no endereço de encaminhamento em vez de `localhost`.
+
+A CLI mostra um segredo `whsec_...` para a sessão atual. Configure-o em `STRIPE_WEBHOOK_SECRET` no `.env` e reinicie a API. Não compartilhe nem versione esse segredo. A página de sucesso do Checkout não atualiza o banco: consulte `GET /payments/{id}/status` usando o ID local retornado pela API. O pagamento permanece `pending` até um evento confirmar o resultado.
+
+O Workbench registra eventos Stripe. A página **Developers → Workbench → Webhooks** não precisa ter um destino permanente cadastrado para o teste local via CLI. Procure o evento em **Workbench → Events** e compare seu horário com o início do listener.
+
 ## Testes automatizados
 
-O projeto contém testes Node.js nativos na pasta `tests/`. Para executá-los:
+A suíte usa o test runner nativo do Node.js e cobre validações de pagamento, o serviço de pagamentos e o mapeamento dos eventos Stripe, rotas HTTP e `AppError`. Os testes automatizados usam dublês para dependências externas e não realizam cobranças reais.
+
+Para executar os testes sem gerar relatório:
 
 ```bash
 npm test
 ```
 
-Os testes existentes incluem casos da integração anterior com Juntos Se Faz e precisam ser atualizados para refletir Stripe Checkout e os novos eventos antes de serem considerados uma validação completa da integração atual.
+### Relatórios Allure
+
+O comando abaixo executa a suíte e grava os resultados do Allure em `allure-results/`:
+
+```bash
+npm run test:allure
+```
+
+Gere e abra o relatório HTML localmente:
+
+```bash
+npm run allure:report
+npm run allure:open
+```
+
+As pastas `allure-results/` e `allure-report/` são arquivos gerados e estão no `.gitignore`.
+
+### Integração contínua com GitHub Actions
+
+O workflow `.github/workflows/ci.yml` executa em cada push e pull request. Ele configura Node.js 20, instala as dependências com `npm ci`, executa os testes com Allure, gera o relatório HTML e publica o artefato `relatorio-allure` por 14 dias. Para baixar o relatório, abra a execução em **GitHub → Actions** e selecione o artefato na seção **Artifacts**.
+
+No PowerShell do Windows, use `npm.cmd` no lugar de `npm` se a política de execução bloquear `npm.ps1`.
 
 ## Uso de inteligência artificial
 

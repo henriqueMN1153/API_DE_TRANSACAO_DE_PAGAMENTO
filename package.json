@@ -8,7 +8,10 @@
   "main": "server.js",
   "scripts": {
     "test": "node --import ./tests/setup.js --test",
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "test:allure": "node --import ./tests/setup.js --test --test-reporter spec --test-reporter-destination stdout --test-reporter allure-node-test/reporter --test-reporter-destination stdout",
+    "allure:report": "allure generate ./allure-results --output ./allure-report",
+    "allure:open": "allure open ./allure-report"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
@@ -24,5 +27,10 @@
     "swagger-jsdoc": "^6.3.0",
     "swagger-ui-express": "^5.0.1",
     "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "allure": "^3.22.1",
+    "allure-js-commons": "^3.16.0",
+    "allure-node-test": "^3.16.0"
   }
 }

@@ -6,7 +6,7 @@ async function startServer() {
     try {
         await migrate();
         app.listen(env.PORT, ()=>{
-            console.log(`Servidor rodando no seguinte link http://localhost:${env.PORT}/`);
+            console.log(`Servidor rodando no seguinte link http://${env.IP}:${env.PORT}/`);
         })
     } catch (error) {
         console.error('Erro ao iniciar o servidor:', error);
